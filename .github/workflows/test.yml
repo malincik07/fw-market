@@ -1,0 +1,48 @@
+name: Launch and test FW Market
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Start the platform launcher and run the tests
+        shell: bash
+        env:
+          STREAMLIT_SERVER_HEADLESS: "true"
+          STREAMLIT_SERVER_PORT: "8765"
+        run: |
+          set -eu
+          case "$RUNNER_OS" in
+            Windows)
+              launcher=./run.bat
+              python="$(cygpath -u "$LOCALAPPDATA")/FW-Market/windows-x64/env-312/Scripts/python.exe" ;;
+            macOS)
+              launcher=./run.command ;;
+            Linux)
+              launcher=./run.sh ;;
+          esac
+          "$launcher" </dev/null &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in {1..240}; do
+            kill -0 "$pid"
+            if curl -fs http://127.0.0.1:8765/_stcore/health | grep -q ok; then break; fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8765/_stcore/health | grep -q ok
+          if [ "$RUNNER_OS" != Windows ]; then
+            python=$(find "${XDG_CACHE_HOME:-$HOME/.cache}/fw-market" -path '*/env-312/bin/python' -print -quit)
+          fi
+          "$python" -B -m unittest discover -s tests -v
