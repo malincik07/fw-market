@@ -32,7 +32,7 @@ if errorlevel 1 (
     echo Download verification failed.
     goto failed
 )
-tar.exe -xf "%ZIP%" -C "%CACHE%\uv-0.14.0" uv.exe
+"%SystemRoot%\System32\tar.exe" -xf "%ZIP%" -C "%CACHE%\uv-0.14.0" uv.exe
 if errorlevel 1 goto failed
 
 :environment
